@@ -1,3 +1,6 @@
+# Current State
+I'll be archiving this project as I switch over to [LocalThings](https://github.com/mbillow/localthings) which provides local access and equivalent and/or additional features and entities for all my devices. One less cloud dependent integration of me. It seems to coexist well with the smartthings integration as well.
+
 # smartthings-evo
 SmartThings is 'evolving' their developer API by charging for access starting in October. smartthings-evo is a copy of the ha-core smartthings component, refactored to mirror the authentication flow of the android mobile app, requiring a browser extension to capture the sasdk:// redirect uri and finish authorization.
 
