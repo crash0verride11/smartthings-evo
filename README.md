@@ -1,5 +1,5 @@
 # Current State
-I'll be archiving this project as I switch over to [LocalThings](https://github.com/mbillow/localthings) which provides local access and equivalent and/or additional features and entities for all my devices. One less cloud dependent integration of me. It seems to coexist well with the smartthings integration as well.
+I'll be archiving this project as I switch over to [LocalThings](https://github.com/mbillow/localthings) which provides local access and equivalent and/or additional features and entities for all my devices. One less cloud dependent integration of me. It also coexists well with the smartthings integration.
 
 # smartthings-evo
 SmartThings is 'evolving' their developer API by charging for access starting in October. smartthings-evo is a copy of the ha-core smartthings component, refactored to mirror the authentication flow of the android mobile app, requiring a browser extension to capture the sasdk:// redirect uri and finish authorization.
@@ -26,9 +26,9 @@ SmartThings mobile uses a Samsung account login flow that blocks automated login
 
 > The extension is tied to the folder location on your computer and may 'disappear' if you move the folder.
 
-This new extension is effectively the same as the original, but generic, designed for use across multiple authentication platforms, and will hopefully be available in chrome and firefox stores, pending approval. Future extension development will be focused on this one moving forward.
+This new extension is effectively the same as the original, but generic, designed for use across multiple authentication platforms. Use either extension, as the features required for this integration have been removed from release builds.
 
-1. Download the HA OAuth Assist extension for your browser from the [latest release](https://github.com/crash0verride11/ha-oauth-assist/releases/latest/) page, chromium or firefox
+1. Download the HA OAuth Assist extension for your browser from the [v0.2.0 Pre-release](https://github.com/crash0verride11/ha-oauth-assist/releases/tag/v0.2.0) page, chromium or firefox
 2. Extract the zip file (or use source)
 3. Install the extension
   - Chrome:
@@ -44,20 +44,20 @@ This new extension is effectively the same as the original, but generic, designe
 7. Enable the `SmartThings (Samsung account)` provider profile
 8. Start the authentication process in Home Assistant
 
-   ### Legacy chrome-extension
-   > For the time being I will continue to maintain this integration specific version of the extension. The chrome extension is tied to the folder location on your computer and may disappear if you move the folder.
-   - Download the project 
-   - Extract the zip file and locate `./extensions/chrome-extension/`
-   - Open Google Chrome and navigate to `chrome://extensions/` or Edge `edge://extensions/`
-   - Enable "Developer mode"
-   - Click "Load unpacked" and select the extracted `extensions/chrome-extension` folder
-   - Start the automated authentication flow in HA by the integration
-       - If your browser still has a Samsung login cookie, the login is skipped and no redirect URI is produced to capture — open the extension pop-up, reset Samsung auth to delete existing cookies, return to HA, and click `open website` to continue authentication
-   - After logging in to Samsung the redirect should be captured and re-written to my-homeassistant.io
-   - Proceed with the `Link to Home Assistant` process
+### Original chrome-extension
+> For the time being I will continue to maintain this integration specific version of the extension. The chrome extension is tied to the folder location on your computer and may disappear if you move the folder.
+- Download the project 
+- Extract the zip file and locate `./extensions/chrome-extension/`
+- Open Google Chrome and navigate to `chrome://extensions/` or Edge `edge://extensions/`
+- Enable "Developer mode"
+- Click "Load unpacked" and select the extracted `extensions/chrome-extension` folder
+- Start the automated authentication flow in HA by the integration
+   - If your browser still has a Samsung login cookie, the login is skipped and no redirect URI is produced to capture — open the extension pop-up, reset Samsung auth to delete existing cookies, return to HA, and click `open website` to continue authentication
+- After logging in to Samsung the redirect should be captured and re-written to my-homeassistant.io
+- Proceed with the `Link to Home Assistant` process
 
-   ### Known Issue
-   - A tab loads a 500 internal server error but authentication proceeds in HA
+### Known Issue
+- A tab loads a 500 internal server error but authentication proceeds in HA
 
 ## Verification checklist
 
