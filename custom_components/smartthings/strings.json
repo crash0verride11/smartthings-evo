@@ -1209,8 +1209,23 @@
     }
   },
   "exceptions": {
+    "authentication_failed": {
+      "message": "Authentication with SmartThings failed"
+    },
+    "cannot_connect": {
+      "message": "An error occurred while communicating with SmartThings: {error}"
+    },
+    "dishwasher_machine_state": {
+      "message": "Can only be changed when the dishwasher machine state is {machine_state}"
+    },
+    "missing_token": {
+      "message": "The configuration entry is missing a token, please reauthenticate"
+    },
     "oauth2_implementation_unavailable": {
       "message": "OAuth2 implementation unavailable, will retry"
+    },
+    "option_not_supported": {
+      "message": "Option is not supported by the selected cycle"
     },
     "remote_control_status": {
       "message": "Can only be changed when remote control is enabled"

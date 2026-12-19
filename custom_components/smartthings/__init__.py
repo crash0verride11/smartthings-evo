@@ -144,7 +144,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartThingsConfigEntry) 
     """Initialize config entry which represents an installed SmartApp."""
     # Samsung-account (OSP) token entry: refreshes non-interactively via SamsungTokenManager.
     if CONF_TOKEN not in entry.data:
-        raise ConfigEntryAuthFailed("Config entry missing token")
+        raise ConfigEntryAuthFailed(
+            translation_domain=DOMAIN, translation_key="missing_token"
+        )
 
     async def _persist_token(token: dict) -> None:
         """Persist a refreshed token back to the config entry."""
@@ -160,9 +162,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartThingsConfigEntry) 
         await token_manager.async_ensure_valid_token()
     except SamsungAuthError as err:
         # A refused refresh (expired/revoked refresh_token) means we need the user again.
-        raise ConfigEntryAuthFailed from err
+        raise ConfigEntryAuthFailed(
+            translation_domain=DOMAIN, translation_key="authentication_failed"
+        ) from err
     except (SmartThingsConnectionError, TimeoutError) as err:
-        raise ConfigEntryNotReady from err
+        raise ConfigEntryNotReady(
+            translation_domain=DOMAIN,
+            translation_key="cannot_connect",
+            translation_placeholders={"error": str(err)},
+        ) from err
 
     client = SmartThings(session=async_get_clientsession(hass))
     client.refresh_token_function = token_manager.async_ensure_valid_token
@@ -226,9 +234,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartThingsConfigEntry) 
             )
         }
     except SmartThingsAuthenticationFailedError as err:
-        raise ConfigEntryAuthFailed from err
+        raise ConfigEntryAuthFailed(
+            translation_domain=DOMAIN, translation_key="authentication_failed"
+        ) from err
     except SmartThingsConnectionError as err:
-        raise ConfigEntryNotReady from err
+        raise ConfigEntryNotReady(
+            translation_domain=DOMAIN,
+            translation_key="cannot_connect",
+            translation_placeholders={"error": str(err)},
+        ) from err
 
     device_registry = dr.async_get(hass)
     create_devices(device_registry, device_status, entry, rooms)
