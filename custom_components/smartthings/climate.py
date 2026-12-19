@@ -26,6 +26,7 @@ from homeassistant.components.climate import (
 )
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util.unit_conversion import (
@@ -34,7 +35,6 @@ from homeassistant.util.unit_conversion import (
 )
 
 from . import FullDevice, SmartThingsConfigEntry
-from .compat import via_device_info
 from .const import DOMAIN, MAIN, UNIT_MAP
 from .entity import SmartThingsEntity
 
@@ -800,7 +800,11 @@ class SmartThingsHeatPumpZone(SmartThingsEntity, ClimateEntity):
         self._attr_hvac_modes = self._determine_hvac_modes()
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"{device.device.device_id}_{component}")},
-            **via_device_info(hass, (DOMAIN, device.device.device_id), entry_id),
+            via_device_id=dr.async_get_device_id_by_identifier(
+                hass,
+                (DOMAIN, device.device.device_id),
+                config_entry_id=entry_id,
+            ),
             name=f"{device.device.label} {component}",
         )
 

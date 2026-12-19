@@ -2,5 +2,5 @@
   "name": "smartthings-evo",
   "render_readme": true,
   "country": ["US"],
-  "homeassistant": "2026.6.0"
+  "homeassistant": "2026.11.0"
 }
