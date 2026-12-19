@@ -131,7 +131,7 @@ PLATFORMS = [
 ]
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: SmartThingsConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: SmartThingsConfigEntry) -> None:
     """Initialize config entry which represents an installed SmartApp."""
     # Samsung-account (OSP) token entry: refreshes non-interactively via SamsungTokenManager.
     if CONF_TOKEN not in entry.data:
@@ -321,21 +321,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartThingsConfigEntry) 
             continue
         device_registry.async_remove_device(device_entry.id)
 
-    return True
-
 
 async def async_unload_entry(
     hass: HomeAssistant, entry: SmartThingsConfigEntry
-) -> bool:
+) -> None:
     """Unload a config entry."""
     client = entry.runtime_data.client
     if (subscription_id := entry.data.get(CONF_SUBSCRIPTION_ID)) is not None:
         with contextlib.suppress(SmartThingsConnectionError):
             await client.delete_subscription(subscription_id)
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    await hass.config_entries.async_unload_platforms_or_raise(entry, PLATFORMS)
 
 
-async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_migrate_entry(
+    hass: HomeAssistant, entry: SmartThingsConfigEntry
+) -> None:
     """Handle config entry migration."""
 
     if entry.version < 3:
@@ -502,8 +502,6 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             data=data,
             minor_version=4,
         )
-
-    return True
 
 
 def determine_machine_type(
