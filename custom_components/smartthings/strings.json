@@ -616,6 +616,9 @@
       "dryer_mode": {
         "name": "Dryer mode"
       },
+      "dryer_progress": {
+        "name": "Progress"
+      },
       "energy_difference": {
         "name": "Energy difference"
       },
@@ -1030,6 +1033,9 @@
       "washer_mode": {
         "name": "Washer mode"
       },
+      "washer_progress": {
+        "name": "Progress"
+      },
       "washer_sub_completion_time": {
         "name": "Upper washer completion time"
       },
@@ -1061,6 +1067,9 @@
           "run": "Running",
           "stop": "Stopped"
         }
+      },
+      "washer_sub_progress": {
+        "name": "Upper washer progress"
       },
       "water_consumption": {
         "name": "Water consumption"
