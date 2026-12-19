@@ -20,7 +20,10 @@
     },
     "error": {
       "already_configured": "Account is already configured",
-      "token_exchange_failed": "Could not exchange the callback for a token. The code may have expired (~5 min) or the callback was incomplete — start a fresh sign-in and paste the new URL promptly.",
+      "authorize_rejected": "Samsung returned an error instead of a sign-in code, for example because the sign-in was cancelled. Close the private window (or clear your samsung.com cookies), then open the sign-in link above again.",
+      "invalid_callback_url": "The pasted callback URL was not valid. Copy the entire sasdk:// address from the `<body onload=...>` line, including everything after the '?'.",
+      "state_mismatch": "The address belongs to another sign-in attempt, for example an earlier one or a link from before this form was refreshed. Close the private window (or clear your samsung.com cookies), then open the sign-in link above again.",
+      "token_exchange_failed": "Could not exchange the callback for a token. The code may have expired (~5 min) or already been used. Close the private window (or clear your samsung.com cookies), then open the sign-in link above again. Paste the new address promptly.",
       "unknown": "Unexpected error"
     },
     "initiate_flow": {
@@ -47,22 +50,22 @@
         "title": "Sign in with Samsung account",
         "description": "Choose how to sign in.",
         "menu_options": {
-          "auth_extension": "Automatic (browser extension)",
-          "auth_manual": "Manual (copy the callback URL myself)"
+          "auth_extension": "Automatic (SmartThings OAuth Helper extension)",
+          "auth_manual": "Manual (copy the callback from the page source)"
         }
       },
       "auth_extension": {
         "title": "Signing in with your Samsung account",
-        "description": "A new window is opening the Samsung login. Sign in there; the browser extension (OAuth Assist for HA, or the bundled SmartThings OAuth Helper) will finish the setup automatically. Keep this window open."
+        "description": "A new window is opening the Samsung login. Sign in there; the SmartThings OAuth Helper browser extension will finish the setup automatically. Keep this window open."
       },
       "auth_manual": {
         "title": "Sign in with Samsung account",
-        "description": "1. Open this link and sign in to your Samsung account:\n\n[Open Samsung login]({authorize_url})\n\n2. After signing in, the browser extension (OAuth Assist for HA, or the bundled SmartThings OAuth Helper) captures the `sasdk://...` redirect (or copy it from the extension).\n\n3. Paste the full `sasdk://...` callback URL below. It is valid for ~5 minutes.",
+        "description": "Mobile app sign-in ends by handing off to the SmartThings app with a `sasdk://` address that desktop browsers cannot open. Follow the steps below to copy that address from the sign-in page's source instead.\n\n1. [Open the Samsung sign-in]({authorize_url}) in a private (incognito) window, or clear any samsung.com cookies from your browser first. If you are already signed in, Samsung shows **Continue** and **Cancel** buttons instead of the sign-in form, and no callback can be captured from that page.\n2. Sign in to your Samsung account. A page with a spinning wheel loads and **keeps spinning**. That is expected. If Samsung shows another prompt first (for example, asking you to change your password), the final page may not include the callback; close the private window and open the sign-in link in a new one.\n3. In that same tab, open the browser's developer tools (Chrome or Edge: F12, or ⌥⌘I on a Mac) and open the **Elements** tab. The callback does not appear in the Console.\n4. Near the top, find the line starting with `<body onload=\"window.location.href='sasdk://saccount.auth.com.samsung.android.oneconnect?code=...`.\n5. Copy the `sasdk://` address from that line and paste it below.\n\nThe code expires about 5 minutes after you sign in, so paste it promptly. Keep this window open until you submit. The address is a one-time sign-in credential, so do not include it in issue reports or screenshots.",
         "data": {
           "callback_url": "Callback URL"
         },
         "data_description": {
-          "callback_url": "The full sasdk:// URL captured after sign-in."
+          "callback_url": "The full sasdk:// address, including everything after the '?'."
         }
       }
     }

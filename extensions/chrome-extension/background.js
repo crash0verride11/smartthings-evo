@@ -47,8 +47,7 @@ function isStRedirect(url) {
 // `onBeforeNavigate` (which fires before the network request), stash `state_HA`,
 // then navigate the tab on to `signin_url`. The extension does no crypto.
 //
-// The integration emits the generic OAuth Assist for HA sentinel, so either
-// extension can drive the flow:
+// The integration emits (SENTINEL_BASE in config_flow.py; keep the two in sync):
 //
 //   https://ha-oauth-assist.example.com/initiate/smartthings#state_HA=<jwt>&signin_url=<url>
 //

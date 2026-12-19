@@ -25,6 +25,7 @@ import base64
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 import hashlib
+import html
 import json
 import re
 import secrets
@@ -258,6 +259,10 @@ class SamsungAuthError(Exception):
         self.description = description
 
 
+class SamsungCallbackError(SamsungAuthError):
+    """Raised when Samsung's callback carries an ``error`` instead of a code (e.g. cancelled)."""
+
+
 async def _post_token(session: ClientSession, osp_base: str, fields: dict[str, str]) -> dict:
     async with session.post(
         f"{osp_base}/auth/oauth2/token",
@@ -273,6 +278,24 @@ async def _post_token(session: ClientSession, osp_base: str, fields: dict[str, s
     return data
 
 
+_SASDK_URL_RE = re.compile(r"sasdk://[^\s'\"<>]+")
+
+
+def extract_callback_url(text: str) -> str:
+    """Pull the ``sasdk://`` callback out of whatever the user pasted.
+
+    On the manual path the callback is copied from the sign-in page's source, where it sits
+    HTML-escaped inside ``<body onload="window.location.href='sasdk://…&amp;state=…';">``.
+    Accept the bare URL, the ``&amp;``-escaped form, the whole attribute / tag, or the
+    entire ``<body>`` element with its contents (the easiest thing to copy in Edge). Prefer
+    the first ``sasdk://`` address that carries a ``state``, in case other markup mentions
+    the scheme too.
+    """
+    text = html.unescape(text.strip())
+    urls = _SASDK_URL_RE.findall(text)
+    return next((u for u in urls if "state=" in u), urls[0] if urls else text)
+
+
 async def resolve_callback(
     session: ClientSession, auth: SamsungAuthSession, callback_url: str
 ) -> dict:
@@ -281,9 +304,11 @@ async def resolve_callback(
     Returns the raw OSP token dict: access_token, refresh_token, expires_in,
     refresh_token_expires_in, token_type, userId. Raises SamsungAuthError on failure.
     """
-    q = urllib.parse.parse_qs(urllib.parse.urlparse(callback_url).query)
+    q = urllib.parse.parse_qs(
+        urllib.parse.urlparse(extract_callback_url(callback_url)).query
+    )
     if err := q.get("error", [None])[0]:
-        raise SamsungAuthError(err, q.get("error_description", [""])[0])
+        raise SamsungCallbackError(err, q.get("error_description", [""])[0])
 
     raw_code = q.get("code", [""])[0]
     cb_state = q.get("state", [""])[0]
@@ -293,7 +318,12 @@ async def resolve_callback(
         )
 
     # Decrypt the returned state with our original state; it must round-trip (integrity/CSRF).
-    sess_key = sasdk_decrypt(cb_state, auth.state)
+    try:
+        sess_key = sasdk_decrypt(cb_state, auth.state)
+    except ValueError as err:  # not hex / not whole AES blocks: a truncated or mangled paste
+        raise SamsungAuthError(
+            "invalid_callback", "The callback state is not valid ciphertext"
+        ) from err
     if sess_key != auth.state:
         raise SamsungAuthError(
             "invalid_state", "The callback state does not match the login session"

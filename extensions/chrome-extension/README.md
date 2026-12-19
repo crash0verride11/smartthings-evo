@@ -32,7 +32,7 @@ In the SmartThings flow the callback `code`, `state`, and `*_server_url` are
 
 1. Open `chrome://extensions/` (or `edge://extensions/`).
 2. Enable **Developer mode** (top-right toggle).
-3. Click **Load unpacked** and select this `chrome-extension/` folder.
+3. Click **Load unpacked** and select this `extensions/chrome-extension/` folder.
 4. The SmartThings OAuth Helper icon appears in the toolbar.
 
 After updating the repository, return to the extensions page and click
@@ -47,13 +47,12 @@ flow.
 This is the intended path and is confirmed working end-to-end (July 2026). The extension
 does **no crypto**; all decryption/exchange happens server-side in the integration.
 
-1. In HA, add the SmartThings integration and choose **Automatic (browser extension)**.
+1. In HA, add the SmartThings integration and choose **Automatic (SmartThings OAuth Helper
+   extension)**.
 2. HA's config flow drives the browser to a sentinel
    `https://ha-oauth-assist.example.com/initiate/smartthings#state_HA=<jwt>&signin_url=<samsung>`
-   (RFC 2606 reserved host; params in the never-transmitted fragment). This is the generic
-   [OAuth Assist for HA](https://github.com/crash0verride11/ha-oauth-assist) sentinel, so either
-   extension can drive the flow — install **one**, not both, or both will act on the same
-   handoff and callback. The extension intercepts it before any request goes out, stores
+   (RFC 2606 reserved host; params in the never-transmitted fragment). The extension
+   intercepts it before any request goes out, stores
    `state_HA` as `pendingFlow`, and opens the Samsung login. (The legacy
    `https://ha-sasdk.example.com/start?state_HA=…` query form is still accepted.)
 3. Sign in (sign out first → `status=new`). On the `sasdk://` callback the extension rewrites

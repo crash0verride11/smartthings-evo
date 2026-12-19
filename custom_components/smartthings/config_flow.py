@@ -30,18 +30,23 @@ CONF_CALLBACK_URL = "callback_url"
 # OAuth callback view validates the routing JWT (state_HA) and resumes this flow.
 HA_OAUTH_REDIRECT = "https://my.home-assistant.io/redirect/oauth"
 
-# Sentinel the capture extension intercepts to hand off state_HA + the Samsung login URL.
-# Both the generic OAuth Assist for HA extension and the bundled extensions/chrome-extension/ match
-# it. The parameters ride in the URL FRAGMENT, which browsers never transmit — so even
-# when the extension is absent and this URL is navigated for real, state_HA stays local
-# (IANA does not resolve example.com subdomains; at most a DNS lookup escapes). The https
-# form is used, rather than OAuth Assist's equally supported custom-scheme form
-# ("ha-oauth-assist-initiate://start/smartthings"), because users paste this URL between
-# browsers and omniboxes turn a pasted custom scheme into a web search — transmitting the
-# whole URL, fragment included, to the search engine (and the bundled extension only
-# matches the https form). The path segment is the OAuth Assist profile id and must match
-# exactly — on a mismatch either extension ignores the sentinel.
+# Sentinel the extensions/chrome-extension/ capture extension intercepts to hand off
+# state_HA + the Samsung login URL. The parameters ride in the URL FRAGMENT, which browsers
+# never transmit — so even when the extension is absent and this URL is navigated for
+# real, state_HA stays local (IANA does not resolve example.com subdomains; at most a DNS
+# lookup escapes). An https URL is used rather than a custom scheme because users paste
+# this URL between browsers and omniboxes turn a pasted custom scheme into a web search —
+# transmitting the whole URL, fragment included, to the search engine. The extension
+# matches this exact prefix (SENTINEL_PREFIX in background.js); change both together or
+# the sentinel is ignored.
 SENTINEL_BASE = "https://ha-oauth-assist.example.com/initiate/smartthings"
+
+# Manual path: SamsungAuthError codes raised while parsing the pasted callback -> form errors.
+# Anything else (the token POST itself) is reported as token_exchange_failed.
+_MANUAL_CALLBACK_ERRORS = {
+    "invalid_callback": "invalid_callback_url",
+    "invalid_state": "state_mismatch",
+}
 
 
 class SmartThingsConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -146,9 +151,14 @@ class SmartThingsConfigFlow(ConfigFlow, domain=DOMAIN):
                 osp = await samsung_auth.resolve_callback(
                     session, self._auth, user_input[CONF_CALLBACK_URL]
                 )
+            except samsung_auth.SamsungCallbackError as err:
+                _LOGGER.warning("Samsung sign-in returned an error: %s", err)
+                errors["base"] = "authorize_rejected"
             except samsung_auth.SamsungAuthError as err:
                 _LOGGER.warning("Samsung token exchange failed: %s", err)
-                errors["base"] = "token_exchange_failed"
+                errors["base"] = _MANUAL_CALLBACK_ERRORS.get(
+                    err.error, "token_exchange_failed"
+                )
             except Exception:  # noqa: BLE001 - surface any parse/crypto error as a form error
                 _LOGGER.exception("Unexpected error resolving the Samsung callback")
                 errors["base"] = "unknown"

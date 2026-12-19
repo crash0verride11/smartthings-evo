@@ -129,6 +129,83 @@ async def test_resolve_callback_validates_state_and_exchanges_code(samsung_auth)
 
 
 @pytest.mark.asyncio
+async def test_resolve_callback_accepts_html_escaped_body_tag(samsung_auth):
+    """The manual path copies the callback from page source, HTML-escaped in an onload."""
+    auth = samsung_auth.SamsungAuthSession(
+        verifier="verifier",
+        state="0123456789abcdef0123456789abcdef",
+        osp_host="regional.example",
+    )
+    state = _encrypt_callback(auth.state, auth.state)
+    code = _encrypt_callback("authorization-code", auth.state)
+    pasted = (
+        "<body onload=\"window.location.href='"
+        f"{samsung_auth.REDIRECT_URI}?code={code}&amp;code_expires_in=300"
+        f"&amp;state={state}&amp;scope=iot.client%20mcs.client&amp;status=new';\">"
+    )
+    seen = {}
+
+    async def fake_post_token(received_session, base, fields):
+        seen.update(base=base, fields=fields)
+        return {"access_token": "redacted"}
+
+    samsung_auth._post_token = fake_post_token
+    await samsung_auth.resolve_callback(object(), auth, pasted)
+
+    assert seen["base"] == "https://regional.example"
+    assert seen["fields"]["code"] == "authorization-code"
+
+
+@pytest.mark.parametrize(
+    "pasted",
+    [
+        "sasdk://x?code=1&state=2",
+        "  sasdk://x?code=1&amp;state=2\n",
+        "window.location.href='sasdk://x?code=1&amp;state=2';",
+    ],
+)
+def test_extract_callback_url(samsung_auth, pasted):
+    assert samsung_auth.extract_callback_url(pasted) == "sasdk://x?code=1&state=2"
+
+
+@pytest.mark.parametrize("newline", ["\n", ""])  # line breaks kept, or stripped on paste
+def test_extract_callback_url_from_entire_body_element(samsung_auth, newline):
+    """Edge makes the whole <body> element (tag + contents) the easiest thing to copy."""
+    pasted = newline.join(
+        [
+            "<body onload=\"window.location.href='sasdk://x?code=1&amp;state=2"
+            "&amp;scope=iot.client%20mcs.client&amp;status=new';\">",
+            '  <div class="spinner"><img src="/img/loading.gif" alt="loading"></div>',
+            "  <script>var scheme = 'sasdk://';</script>",
+            "</body>",
+        ]
+    )
+    assert samsung_auth.extract_callback_url(pasted) == (
+        "sasdk://x?code=1&state=2&scope=iot.client%20mcs.client&status=new"
+    )
+
+
+def test_extract_callback_url_prefers_address_with_state(samsung_auth):
+    pasted = "<script>open('sasdk://x?foo=1')</script><body onload=\"location.href='sasdk://x?code=1&amp;state=2';\">"
+    assert samsung_auth.extract_callback_url(pasted) == "sasdk://x?code=1&state=2"
+
+
+@pytest.mark.asyncio
+async def test_resolve_callback_rejects_truncated_state(samsung_auth):
+    auth = samsung_auth.SamsungAuthSession(
+        verifier="verifier", state="0123456789abcdef0123456789abcdef"
+    )
+    state = _encrypt_callback(auth.state, auth.state)[:-3]  # odd-length hex
+
+    with pytest.raises(samsung_auth.SamsungAuthError) as error:
+        await samsung_auth.resolve_callback(
+            object(), auth, f"sasdk://callback?code=abcd&state={state}"
+        )
+
+    assert error.value.error == "invalid_callback"
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "query",
     [
@@ -192,6 +269,7 @@ async def test_resolve_callback_surfaces_samsung_error(samsung_auth):
             "sasdk://callback?error=access_denied&error_description=Cancelled",
         )
 
+    assert isinstance(error.value, samsung_auth.SamsungCallbackError)
     assert error.value.error == "access_denied"
     assert error.value.description == "Cancelled"
 
