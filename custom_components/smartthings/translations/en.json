@@ -270,6 +270,9 @@
       }
     },
     "number": {
+      "audio_volume": {
+        "name": "Volume"
+      },
       "cool_select_plus_temperature": {
         "name": "CoolSelect+ temperature"
       },
