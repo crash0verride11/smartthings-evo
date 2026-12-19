@@ -230,6 +230,7 @@
           "sound_mode": {
             "state": {
               "adaptive_sound": "Adaptive sound",
+              "amplify": "Amplify",
               "game": "Game",
               "standard": "Standard",
               "surround": "Surround"
@@ -365,6 +366,15 @@
           "pause": "Paused",
           "run": "Running",
           "stop": "Stopped"
+        }
+      },
+      "picture_mode": {
+        "name": "Picture mode",
+        "state": {
+          "dynamic": "Dynamic",
+          "movie": "Movie",
+          "natural": "Natural",
+          "standard": "Standard"
         }
       },
       "robot_cleaner_cleaning_type": {
