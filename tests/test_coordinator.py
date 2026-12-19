@@ -13,6 +13,8 @@ from pysmartthings import (
     Category,
     SmartThingsAuthenticationFailedError,
     SmartThingsConnectionError,
+    SmartThingsNotFoundError,
+    SmartThingsServerError,
 )
 from pysmartthings.models import HealthStatus
 
@@ -224,6 +226,52 @@ async def test_connection_failure_becomes_update_failed(coordinator_module):
         await coordinator._async_update_data()
 
     assert coordinator_module._test_signals == []
+
+
+@pytest.mark.asyncio
+async def test_server_error_becomes_update_failed(coordinator_module):
+    client = SimpleNamespace(
+        get_device_status=AsyncMock(
+            side_effect=SmartThingsServerError("SmartThings server error (503)")
+        ),
+        get_device_health=AsyncMock(),
+    )
+    coordinator = coordinator_module.SmartThingsCoordinator(
+        object(),
+        object(),
+        client,
+        {"device-1": FakeFullDevice(_device("device-1"), {}, True)},
+        lambda value: value,
+    )
+
+    with pytest.raises(UpdateFailed):
+        await coordinator._async_update_data()
+
+
+@pytest.mark.asyncio
+async def test_deleted_device_is_skipped_and_others_still_poll(coordinator_module):
+    async def get_device_status(device_id):
+        if device_id == "gone":
+            raise SmartThingsNotFoundError("Not found")
+        return {"raw": "status"}
+
+    client = SimpleNamespace(
+        get_device_status=AsyncMock(side_effect=get_device_status),
+        get_device_health=AsyncMock(
+            return_value=SimpleNamespace(state=HealthStatus.ONLINE)
+        ),
+    )
+    gone = FakeFullDevice(_device("gone"), {}, True)
+    kept = FakeFullDevice(_device("kept"), {}, False)
+    coordinator = coordinator_module.SmartThingsCoordinator(
+        object(), object(), client, {"gone": gone, "kept": kept}, lambda value: value
+    )
+
+    await coordinator._async_update_data()
+
+    assert gone.online is False
+    assert kept.online is True
+    assert kept.status == {"raw": "status"}
 
 
 def _online_client():

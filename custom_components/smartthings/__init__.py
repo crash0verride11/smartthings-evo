@@ -20,6 +20,8 @@ from pysmartthings import (
     SmartThingsAuthenticationFailedError,
     SmartThingsConnectionError,
     SmartThingsError,
+    SmartThingsRateLimitError,
+    SmartThingsServerError,
     Status,
 )
 from pysmartthings import models as pysmartthings_models
@@ -34,30 +36,19 @@ from homeassistant.components.lock import DOMAIN as LOCK_DOMAIN
 from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
 from homeassistant.components.switch import DOMAIN as SWITCH_DOMAIN
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import (
-    ATTR_CONNECTIONS,
-    ATTR_HW_VERSION,
-    ATTR_MANUFACTURER,
-    ATTR_MODEL,
-    ATTR_MODEL_ID,
-    ATTR_SERIAL_NUMBER,
-    ATTR_SUGGESTED_AREA,
-    ATTR_SW_VERSION,
-    CONF_ACCESS_TOKEN,
-    CONF_TOKEN,
-    Platform,
-)
+from homeassistant.const import CONF_ACCESS_TOKEN, CONF_TOKEN, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
+    ConfigEntryError,
     ConfigEntryNotReady,
 )
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_registry import RegistryEntry, async_migrate_entries
 
-from . import compat
 from .assumed_state import AssumedKey, AssumedValue
+from .compat import Undefined
 from .coordinator import SmartThingsCoordinator
 from .samsung_auth import SamsungAuthError, SamsungTokenManager
 
@@ -68,6 +59,7 @@ from .const import (
     CONF_SUBSCRIPTION_ID,
     DOMAIN,
     EVENT_BUTTON,
+    HUB_MANUFACTURERS,
     MAIN,
     OLD_DATA,
     SENSOR_ATTRIBUTES_TO_CAPABILITIES,
@@ -139,11 +131,13 @@ PLATFORMS = [
 ]
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: SmartThingsConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: SmartThingsConfigEntry) -> None:
     """Initialize config entry which represents an installed SmartApp."""
     # Samsung-account (OSP) token entry: refreshes non-interactively via SamsungTokenManager.
     if CONF_TOKEN not in entry.data:
-        raise ConfigEntryAuthFailed("Config entry missing token")
+        raise ConfigEntryAuthFailed(
+            translation_domain=DOMAIN, translation_key="missing_token"
+        )
 
     async def _persist_token(token: dict) -> None:
         """Persist a refreshed token back to the config entry."""
@@ -159,9 +153,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartThingsConfigEntry) 
         await token_manager.async_ensure_valid_token()
     except SamsungAuthError as err:
         # A refused refresh (expired/revoked refresh_token) means we need the user again.
-        raise ConfigEntryAuthFailed from err
+        raise ConfigEntryAuthFailed(
+            translation_domain=DOMAIN, translation_key="authentication_failed"
+        ) from err
     except (SmartThingsConnectionError, TimeoutError) as err:
-        raise ConfigEntryNotReady from err
+        raise ConfigEntryNotReady(
+            translation_domain=DOMAIN,
+            translation_key="cannot_connect",
+            translation_placeholders={"error": str(err)},
+        ) from err
 
     client = SmartThings(session=async_get_clientsession(hass))
     client.refresh_token_function = token_manager.async_ensure_valid_token
@@ -225,20 +225,37 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartThingsConfigEntry) 
             )
         }
     except SmartThingsAuthenticationFailedError as err:
-        raise ConfigEntryAuthFailed from err
-    except SmartThingsConnectionError as err:
-        raise ConfigEntryNotReady from err
+        raise ConfigEntryAuthFailed(
+            translation_domain=DOMAIN, translation_key="authentication_failed"
+        ) from err
+    except (
+        SmartThingsConnectionError,
+        SmartThingsServerError,
+        SmartThingsRateLimitError,
+    ) as err:
+        raise ConfigEntryNotReady(
+            translation_domain=DOMAIN,
+            translation_key="cannot_connect",
+            translation_placeholders={"error": str(err)},
+        ) from err
+    except SmartThingsError as err:
+        # Quota, forbidden or blocked: retrying won't help until something changes.
+        raise ConfigEntryError(
+            translation_domain=DOMAIN,
+            translation_key="api_error",
+            translation_placeholders={"error": str(err)},
+        ) from err
 
     device_registry = dr.async_get(hass)
     create_devices(device_registry, device_status, entry, rooms)
 
     def handle_deleted_device(device_id: str) -> None:
         """Handle a deleted device."""
-        dev_entry = compat.async_get_device_by_identifier(
-            device_registry, (DOMAIN, device_id), entry.entry_id
+        dev_entry = device_registry.async_get_device_by_identifier(
+            (DOMAIN, device_id), entry.entry_id
         )
         if dev_entry is not None:
-            compat.async_remove_device(device_registry, dev_entry.id, entry.entry_id)
+            device_registry.async_remove_device(dev_entry.id)
 
     entry.async_on_unload(
         client.add_device_lifecycle_event_listener(
@@ -302,23 +319,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartThingsConfigEntry) 
             for device_identifier in device_status
         ):
             continue
-        compat.async_remove_device(device_registry, device_entry.id, entry.entry_id)
-
-    return True
+        device_registry.async_remove_device(device_entry.id)
 
 
 async def async_unload_entry(
     hass: HomeAssistant, entry: SmartThingsConfigEntry
-) -> bool:
+) -> None:
     """Unload a config entry."""
     client = entry.runtime_data.client
     if (subscription_id := entry.data.get(CONF_SUBSCRIPTION_ID)) is not None:
         with contextlib.suppress(SmartThingsConnectionError):
             await client.delete_subscription(subscription_id)
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    await hass.config_entries.async_unload_platforms_or_raise(entry, PLATFORMS)
 
 
-async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_migrate_entry(
+    hass: HomeAssistant, entry: SmartThingsConfigEntry
+) -> None:
     """Handle config entry migration."""
 
     if entry.version < 3:
@@ -486,8 +503,6 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             minor_version=4,
         )
 
-    return True
-
 
 def determine_machine_type(
     hass: HomeAssistant,
@@ -519,18 +534,23 @@ def create_devices(
     """Create devices in the device registry."""
     created_devices: dict[str, dr.DeviceEntry] = {}
     for device in devices.values():
-        kwargs: dict[str, Any] = {}
+        device_info = dr.DeviceInfo(
+            identifiers={(DOMAIN, device.device.device_id)},
+            configuration_url="https://account.smartthings.com",
+            name=device.device.label,
+        )
+        connections: set[tuple[str, str]] = set()
         if device.device.hub is not None:
-            kwargs = {
-                ATTR_SW_VERSION: device.device.hub.firmware_version,
-                ATTR_MODEL: device.device.hub.hardware_type,
-            }
+            device_info.sw_version = device.device.hub.firmware_version
+            device_info.model = device.device.hub.hardware_type
+            device_info.manufacturer = HUB_MANUFACTURERS.get(
+                device.device.hub.hardware_type
+            )
             if device.device.hub.mac_address:
-                kwargs[ATTR_CONNECTIONS] = {
+                connections.add(
                     (dr.CONNECTION_NETWORK_MAC, device.device.hub.mac_address)
-                }
+                )
             if device.device.hub.hub_eui:
-                connections = kwargs.setdefault(ATTR_CONNECTIONS, set())
                 connections.add(
                     (
                         dr.CONNECTION_ZIGBEE,
@@ -538,88 +558,67 @@ def create_devices(
                     )
                 )
         if (ocf := device.device.ocf) is not None:
-            kwargs.update(
-                {
-                    ATTR_MANUFACTURER: ocf.manufacturer_name,
-                    ATTR_MODEL_ID: ocf.model_code,
-                    ATTR_MODEL: (
-                        (ocf.model_number.split("|")[0]) if ocf.model_number else None
-                    ),
-                    ATTR_HW_VERSION: ocf.hardware_version,
-                    ATTR_SW_VERSION: ocf.firmware_version,
-                }
+            device_info.manufacturer = ocf.manufacturer_name
+            device_info.model_id = ocf.model_code
+            device_info.model = (
+                (ocf.model_number.split("|")[0]) if ocf.model_number else None
             )
+            device_info.hw_version = ocf.hardware_version
+            device_info.sw_version = ocf.firmware_version
         if (viper := device.device.viper) is not None:
-            kwargs.update(
-                {
-                    ATTR_MANUFACTURER: viper.manufacturer_name,
-                    ATTR_MODEL: viper.model_name,
-                    ATTR_HW_VERSION: viper.hardware_version,
-                    ATTR_SW_VERSION: viper.software_version,
-                }
-            )
+            device_info.manufacturer = viper.manufacturer_name
+            device_info.model = viper.model_name
+            device_info.hw_version = viper.hardware_version
+            device_info.sw_version = viper.software_version
         if (zigbee := device.device.zigbee) is not None:
-            kwargs[ATTR_CONNECTIONS] = {
-                (dr.CONNECTION_ZIGBEE, format_zigbee_address(zigbee.eui))
-            }
+            connections = {(dr.CONNECTION_ZIGBEE, format_zigbee_address(zigbee.eui))}
+            if (
+                device.device.device_manufacturer_code
+                and device_info.manufacturer is Undefined
+            ):
+                device_info.manufacturer = device.device.device_manufacturer_code
         if (matter := device.device.matter) is not None:
-            kwargs.update(
-                {
-                    ATTR_HW_VERSION: matter.hardware_version,
-                    ATTR_SW_VERSION: matter.software_version,
-                    ATTR_SERIAL_NUMBER: matter.serial_number,
-                }
-            )
+            device_info.hw_version = matter.hardware_version
+            device_info.sw_version = matter.software_version
+            device_info.serial_number = matter.serial_number
         if (main_component := device.status.get(MAIN)) is not None:
             if (
                 device_identification := main_component.get(
                     Capability.SAMSUNG_CE_DEVICE_IDENTIFICATION
                 )
             ) is not None:
-                new_kwargs = {
-                    ATTR_SERIAL_NUMBER: device_identification[
-                        Attribute.SERIAL_NUMBER
-                    ].value
-                }
-                if ATTR_MODEL_ID not in kwargs:
-                    new_kwargs[ATTR_MODEL_ID] = device_identification[
-                        Attribute.MODEL_NAME
-                    ].value
-                kwargs.update(new_kwargs)
+                device_info.serial_number = cast(
+                    str | None, device_identification[Attribute.SERIAL_NUMBER].value
+                )
+                if device_info.model_id is Undefined:
+                    device_info.model_id = cast(
+                        str | None, device_identification[Attribute.MODEL_NAME].value
+                    )
             if (
                 device_status := main_component.get(Capability.SAMSUNG_IM_DEVICESTATUS)
             ) is not None:
-                mac_connections: set[tuple[str, str]] = set()
                 status = cast(dict[str, str], device_status[Attribute.STATUS].value)
                 if wifi_mac := status.get("wifiMac"):
-                    mac_connections.add((dr.CONNECTION_NETWORK_MAC, wifi_mac))
+                    connections.add((dr.CONNECTION_NETWORK_MAC, wifi_mac))
                 if bluetooth_address := status.get("btAddr"):
-                    mac_connections.add(
+                    connections.add(
                         (dr.CONNECTION_BLUETOOTH, bluetooth_address.lower())
                     )
-                if mac_connections:
-                    kwargs.setdefault(ATTR_CONNECTIONS, set()).update(mac_connections)
+        if connections:
+            device_info.connections = connections
         if (
-            compat.async_get_device_by_identifier(
-                device_registry, (DOMAIN, device.device.device_id), entry.entry_id
+            device_registry.async_get_device_by_identifier(
+                (DOMAIN, device.device.device_id), entry.entry_id
             )
             is None
         ):
-            kwargs.update(
-                {
-                    ATTR_SUGGESTED_AREA: (
-                        rooms.get(device.device.room_id)
-                        if device.device.room_id
-                        else None
-                    )
-                }
+            device_info.suggested_area = (
+                rooms.get(device.device.room_id) if device.device.room_id else None
             )
-        created_devices[device.device.device_id] = device_registry.async_get_or_create(
-            config_entry_id=entry.entry_id,
-            identifiers={(DOMAIN, device.device.device_id)},
-            configuration_url="https://account.smartthings.com",
-            name=device.device.label,
-            **kwargs,
+        created_devices[device.device.device_id] = (
+            device_registry.async_get_or_create_from_info(
+                config_entry_id=entry.entry_id, device_info=device_info
+            )
         )
 
     # Link child devices to their parent in a second pass, so registration is
