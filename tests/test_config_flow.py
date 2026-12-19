@@ -274,11 +274,43 @@ async def test_manual_step_returns_form_after_callback_failure(
     result = await flow.async_step_auth_manual({"callback_url": "invalid"})
 
     assert result["type"] == "form"
-    assert result["errors"] == {"base": "token_exchange_failed"}
+    assert result["errors"] == {"base": "invalid_callback_url"}
     assert result["description_placeholders"] == {
         "authorize_url": "https://new.example"
     }
     assert flow._auth is replacement_auth
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        ("invalid_state", "state_mismatch"),
+        ("invalid_grant", "token_exchange_failed"),
+        ("callback", "authorize_rejected"),
+    ],
+)
+async def test_manual_step_maps_callback_errors(
+    config_flow_module, monkeypatch, error, expected
+):
+    samsung_auth = config_flow_module.samsung_auth
+    exc = (
+        samsung_auth.SamsungCallbackError("access_denied")
+        if error == "callback"
+        else samsung_auth.SamsungAuthError(error)
+    )
+    flow = _flow(config_flow_module)
+    flow._auth = SimpleNamespace()
+    monkeypatch.setattr(samsung_auth, "resolve_callback", AsyncMock(side_effect=exc))
+    monkeypatch.setattr(
+        samsung_auth,
+        "bootstrap",
+        AsyncMock(return_value=SimpleNamespace(authorize_url=lambda: "https://new")),
+    )
+
+    result = await flow.async_step_auth_manual({"callback_url": "sasdk://x"})
+
+    assert result["errors"] == {"base": expected}
 
 
 @pytest.mark.asyncio
