@@ -68,6 +68,7 @@ from .const import (
     CONF_SUBSCRIPTION_ID,
     DOMAIN,
     EVENT_BUTTON,
+    HUB_MANUFACTURERS,
     MAIN,
     OLD_DATA,
     SENSOR_ATTRIBUTES_TO_CAPABILITIES,
@@ -525,6 +526,8 @@ def create_devices(
                 ATTR_SW_VERSION: device.device.hub.firmware_version,
                 ATTR_MODEL: device.device.hub.hardware_type,
             }
+            if manufacturer := HUB_MANUFACTURERS.get(device.device.hub.hardware_type):
+                kwargs[ATTR_MANUFACTURER] = manufacturer
             if device.device.hub.mac_address:
                 kwargs[ATTR_CONNECTIONS] = {
                     (dr.CONNECTION_NETWORK_MAC, device.device.hub.mac_address)

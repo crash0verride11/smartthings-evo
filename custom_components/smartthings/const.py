@@ -6,6 +6,13 @@ from homeassistant.const import UnitOfTemperature
 
 DOMAIN = "smartthings"
 
+# Hub hardware types whose manufacturer is known. The V3 hub is not listed
+# because the same hardware was sold by both Samsung and Aeotec.
+HUB_MANUFACTURERS = {
+    "V2_HUB": "Samsung Electronics",
+    "V4_HUB": "Aeotec",
+}
+
 SCOPES = [
     "r:devices:*",
     "w:devices:*",
