@@ -1170,6 +1170,9 @@
     }
   },
   "exceptions": {
+    "api_error": {
+      "message": "SmartThings rejected the request: {error}"
+    },
     "authentication_failed": {
       "message": "Authentication with SmartThings failed"
     },

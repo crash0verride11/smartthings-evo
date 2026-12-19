@@ -20,6 +20,8 @@ from pysmartthings import (
     SmartThingsAuthenticationFailedError,
     SmartThingsConnectionError,
     SmartThingsError,
+    SmartThingsRateLimitError,
+    SmartThingsServerError,
     Status,
 )
 from pysmartthings import models as pysmartthings_models
@@ -50,6 +52,7 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
+    ConfigEntryError,
     ConfigEntryNotReady,
 )
 from homeassistant.helpers import device_registry as dr, entity_registry as er
@@ -237,10 +240,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartThingsConfigEntry) 
         raise ConfigEntryAuthFailed(
             translation_domain=DOMAIN, translation_key="authentication_failed"
         ) from err
-    except SmartThingsConnectionError as err:
+    except (
+        SmartThingsConnectionError,
+        SmartThingsServerError,
+        SmartThingsRateLimitError,
+    ) as err:
         raise ConfigEntryNotReady(
             translation_domain=DOMAIN,
             translation_key="cannot_connect",
+            translation_placeholders={"error": str(err)},
+        ) from err
+    except SmartThingsError as err:
+        # Quota, forbidden or blocked: retrying won't help until something changes.
+        raise ConfigEntryError(
+            translation_domain=DOMAIN,
+            translation_key="api_error",
             translation_placeholders={"error": str(err)},
         ) from err
 

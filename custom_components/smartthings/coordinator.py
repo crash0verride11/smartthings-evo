@@ -19,8 +19,8 @@ from pysmartthings import (
     ComponentStatus,
     SmartThings,
     SmartThingsAuthenticationFailedError,
-    SmartThingsConnectionError,
     SmartThingsError,
+    SmartThingsNotFoundError,
 )
 from pysmartthings.models import HealthStatus
 
@@ -78,7 +78,12 @@ class SmartThingsCoordinator(DataUpdateCoordinator[dict[str, "FullDevice"]]):
                 await self._async_update_device(device_id, full)
             except SmartThingsAuthenticationFailedError as err:
                 raise ConfigEntryAuthFailed from err
-            except SmartThingsConnectionError as err:
+            except SmartThingsNotFoundError:
+                # Deleted in SmartThings. Without push there's no lifecycle event, so
+                # keep polling the rest and show it unavailable until the next reload.
+                _LOGGER.debug("Device %s no longer exists in SmartThings", device_id)
+                full.online = False
+            except SmartThingsError as err:
                 raise UpdateFailed(err) from err
 
             async_dispatcher_send(

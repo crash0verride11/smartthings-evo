@@ -11,7 +11,12 @@ import logging
 from typing import Any
 from urllib.parse import quote
 
-from pysmartthings import SmartThings, SmartThingsConnectionError
+from pysmartthings import (
+    SmartThings,
+    SmartThingsConnectionError,
+    SmartThingsRateLimitError,
+    SmartThingsServerError,
+)
 import voluptuous as vol
 
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigFlow, ConfigFlowResult
@@ -173,7 +178,11 @@ class SmartThingsConfigFlow(ConfigFlow, domain=DOMAIN):
         client.authenticate(token["access_token"])
         try:
             locations = await client.get_locations()
-        except SmartThingsConnectionError:
+        except (
+            SmartThingsConnectionError,
+            SmartThingsServerError,
+            SmartThingsRateLimitError,
+        ):
             return self.async_abort(reason="cannot_connect")
         if not locations:
             return self.async_abort(reason="no_locations")
